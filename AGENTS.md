@@ -35,3 +35,7 @@ env -u GITHUB_TOKEN gh pr create --title "..." --body "..."
 ### 4. Maven Build Execution & Unsandboxed Mode
 - Always run Maven build commands unsandboxed (e.g., setting `BypassSandbox: true` when calling `run_command`) to allow access to local Maven repository (`~/.m2`) and dependency resolution.
 
+### 5. Conformity Testing & application.properties.local
+- When running the Spring Boot demo server for conformity testing, if `application.properties.local` is present (in `spring-boot-rest/src/main/resources/application.properties.local`), the server MUST be executed with that configuration file (passing `--spring.config.import=optional:file:spring-boot-rest/src/main/resources/application.properties.local[.properties]` or running from `tus-java-server-spring-demo` where `spring.config.import` loads it) so that the local configuration (such as real cloud S3 and Azure credentials) is used during conformity testing.
+
+
