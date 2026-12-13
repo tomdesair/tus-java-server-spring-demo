@@ -32,7 +32,8 @@ public class App implements ApplicationListener<ContextRefreshedEvent> {
   private UploadCompletionListener createUploadCompletionListener(String storageBackend) {
     return (uploadInfo, service) -> {
       LOG.info(
-          "[Upload Listener] [{}] Upload completed - ID: {}, File Name: {}, File Size: {} bytes, Checksum: {} ({}), Duplicates: {}",
+          "[Upload Listener] [{}] Upload completed - ID: {}, File Name: {}, File Size: {} bytes,"
+              + " Checksum: {} ({}), Duplicates: {}",
           storageBackend,
           uploadInfo.getId(),
           uploadInfo.getFileName(),
@@ -52,7 +53,7 @@ public class App implements ApplicationListener<ContextRefreshedEvent> {
   @Value("${tus.server.max-upload-size:1073741824}")
   private Long maxUploadSize;
 
-  @Value("${tus.server.max-append-size:65536}")
+  @Value("${tus.server.max-append-size:0}")
   private Long maxAppendSize;
 
   @Value("${tus.server.upload-expiration-period:86400000}")
@@ -93,7 +94,7 @@ public class App implements ApplicationListener<ContextRefreshedEvent> {
     LOG.info("=================================================================");
     LOG.info("App running with active profiles: {}", springProfilesActive);
     LOG.info("Max upload size configured: {} bytes", maxUploadSize);
-    LOG.info("Max append size configured: {} bytes", maxAppendSize);
+    LOG.info("Max append size configured: {} bytes", getEffectiveMaxAppendSize());
     LOG.info("Upload expiration period configured: {} ms", uploadExpirationPeriod);
     LOG.info("Storage backend endpoints:");
     LOG.info("  - Disk Storage (Default):   http://localhost:8080/test/       -> /test/api/upload");
@@ -122,7 +123,7 @@ public class App implements ApplicationListener<ContextRefreshedEvent> {
         .withUploadUri("/test/api/upload")
         .withUploadCompletionListener(createUploadCompletionListener("Disk Storage"))
         .withMinAppendSize(32L)
-        .withMaxAppendSize(maxAppendSize)
+        .withMaxAppendSize(getEffectiveMaxAppendSize())
         .withMaxUploadSize(maxUploadSize)
         .withUploadExpirationPeriod(uploadExpirationPeriod)
         .withThreadLocalCache(true)
@@ -149,6 +150,7 @@ public class App implements ApplicationListener<ContextRefreshedEvent> {
         .withUploadLockingService(s3LockingService)
         .withUploadCompletionListener(createUploadCompletionListener("S3 Storage"))
         .withMinAppendSize(32L)
+        .withMaxAppendSize(getEffectiveMaxAppendSize())
         .withMaxUploadSize(maxUploadSize)
         .withUploadExpirationPeriod(uploadExpirationPeriod)
         .withThreadLocalCache(true)
@@ -181,11 +183,22 @@ public class App implements ApplicationListener<ContextRefreshedEvent> {
         .withUploadLockingService(azureLockingService)
         .withUploadCompletionListener(createUploadCompletionListener("Azure Blob Storage"))
         .withMinAppendSize(32L)
+        .withMaxAppendSize(getEffectiveMaxAppendSize())
         .withMaxUploadSize(maxUploadSize)
         .withUploadExpirationPeriod(uploadExpirationPeriod)
         .withThreadLocalCache(true)
         .withUploadDeduplication(true)
         .withDownloadFeature();
+  }
+
+  private Long getEffectiveMaxAppendSize() {
+    if (maxAppendSize != null && maxUploadSize != null && maxUploadSize > 0) {
+      if (maxAppendSize >= maxUploadSize || maxAppendSize <= 0) {
+        return Math.max(32L, maxUploadSize / 2);
+      }
+      return maxAppendSize;
+    }
+    return null;
   }
 
   @Bean

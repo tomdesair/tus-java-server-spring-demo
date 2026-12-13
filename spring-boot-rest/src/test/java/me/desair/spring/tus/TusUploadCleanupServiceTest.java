@@ -49,8 +49,7 @@ public class TusUploadCleanupServiceTest {
   public void testScheduledCleanupDelegatesToCleanup() throws Exception {
     TusFileUploadService mockService = mock(TusFileUploadService.class);
 
-    TusUploadCleanupService cleanupService =
-        new TusUploadCleanupService(List.of(mockService));
+    TusUploadCleanupService cleanupService = new TusUploadCleanupService(List.of(mockService));
 
     cleanupService.scheduledCleanup();
 

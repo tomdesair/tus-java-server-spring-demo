@@ -1,12 +1,9 @@
 package me.desair.spring.tus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.azure.core.util.BinaryData;
-import com.azure.storage.blob.BlobClient;
 import com.azure.storage.blob.BlobContainerClient;
 import com.azure.storage.blob.BlobContainerClientBuilder;
 import com.azure.storage.blob.models.BlobItem;
@@ -17,7 +14,6 @@ import io.minio.MinioClient;
 import io.minio.Result;
 import io.minio.StatObjectArgs;
 import io.minio.messages.Item;
-import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -41,9 +37,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * End-to-end integration verification test against live AWS S3 and Azure Blob Storage,
- * asserting that checksum directories, parent markers, tombstones, and child references
- * are created, preserved, and completely cleaned up.
+ * End-to-end integration verification test against live AWS S3 and Azure Blob Storage, asserting
+ * that checksum directories, parent markers, tombstones, and child references are created,
+ * preserved, and completely cleaned up.
  */
 @SpringBootTest
 public class CloudChecksumVerificationTest {
@@ -140,7 +136,8 @@ public class CloudChecksumVerificationTest {
     MockHttpServletResponse childPatchResp = new MockHttpServletResponse();
     childInfo = s3Service.process(childPatch, childPatchResp);
     assertEquals(204, childPatchResp.getStatus());
-    assertEquals(parentInfo.getId(), childInfo.getDuplicatesUploadId(), "Child must link to parent");
+    assertEquals(
+        parentInfo.getId(), childInfo.getDuplicatesUploadId(), "Child must link to parent");
 
     // Verify S3: child marker exists in checksum directory
     String childKey = checksumPrefix + "children/" + childId;
@@ -151,8 +148,7 @@ public class CloudChecksumVerificationTest {
     log.info("Verified child marker in S3: {}", childKey);
 
     // 3. Delete Parent (active child remains)
-    MockHttpServletRequest parentDelete =
-        createDeleteRequest("/test-s3/api/upload/" + parentId);
+    MockHttpServletRequest parentDelete = createDeleteRequest("/test-s3/api/upload/" + parentId);
     MockHttpServletResponse parentDeleteResp = new MockHttpServletResponse();
     s3Service.process(parentDelete, parentDeleteResp);
     assertEquals(204, parentDeleteResp.getStatus());
@@ -163,14 +159,19 @@ public class CloudChecksumVerificationTest {
         minioClient.statObject(
             StatObjectArgs.builder().bucket(s3BucketName).object(tombstoneKey).build()),
         "Tombstone marker must exist in S3");
-    assertTrue(s3ObjectExists(minioClient, s3BucketName, parentKey), "Parent marker must be preserved in S3");
-    assertTrue(s3ObjectExists(minioClient, s3BucketName, childKey), "Child marker must remain in S3");
+    assertTrue(
+        s3ObjectExists(minioClient, s3BucketName, parentKey),
+        "Parent marker must be preserved in S3");
+    assertTrue(
+        s3ObjectExists(minioClient, s3BucketName, childKey), "Child marker must remain in S3");
     log.info("Verified parent tombstone and child preservation in S3");
 
     // Verify Child can still read data bytes after parent deletion
     try (InputStream is = s3Service.getUploadedBytes(childInfo)) {
       byte[] readBytes = IOUtils.toByteArray(is);
-      assertEquals(new String(payload, StandardCharsets.UTF_8), new String(readBytes, StandardCharsets.UTF_8));
+      assertEquals(
+          new String(payload, StandardCharsets.UTF_8),
+          new String(readBytes, StandardCharsets.UTF_8));
     }
     log.info("Verified child successfully streamed data after parent deletion in S3");
 
@@ -209,8 +210,7 @@ public class CloudChecksumVerificationTest {
     log.info("Starting Azure Blob Checksum Verification with prefix: {}", checksumPrefix);
 
     // 1. Upload Parent
-    MockHttpServletRequest parentPost =
-        createPostRequest("/test-azure/api/upload", payload.length);
+    MockHttpServletRequest parentPost = createPostRequest("/test-azure/api/upload", payload.length);
     MockHttpServletResponse parentPostResp = new MockHttpServletResponse();
     UploadInfo parentInfo = azureService.process(parentPost, parentPostResp);
 
@@ -227,15 +227,15 @@ public class CloudChecksumVerificationTest {
 
     // Verify Azure: parent object exists in checksum directory
     String parentKey = checksumPrefix + "parent";
-    assertTrue(containerClient.getBlobClient(parentKey).exists(), "Parent blob must exist in Azure");
+    assertTrue(
+        containerClient.getBlobClient(parentKey).exists(), "Parent blob must exist in Azure");
     String recordedParentId =
         containerClient.getBlobClient(parentKey).downloadContent().toString().trim();
     assertEquals(parentId, recordedParentId, "Parent blob in Azure must record parent upload ID");
     log.info("Verified parent marker in Azure: {}", parentKey);
 
     // 2. Upload Child with identical content
-    MockHttpServletRequest childPost =
-        createPostRequest("/test-azure/api/upload", payload.length);
+    MockHttpServletRequest childPost = createPostRequest("/test-azure/api/upload", payload.length);
     MockHttpServletResponse childPostResp = new MockHttpServletResponse();
     UploadInfo childInfo = azureService.process(childPost, childPostResp);
 
@@ -249,37 +249,43 @@ public class CloudChecksumVerificationTest {
     MockHttpServletResponse childPatchResp = new MockHttpServletResponse();
     childInfo = azureService.process(childPatch, childPatchResp);
     assertEquals(204, childPatchResp.getStatus());
-    assertEquals(parentInfo.getId(), childInfo.getDuplicatesUploadId(), "Child must link to parent");
+    assertEquals(
+        parentInfo.getId(), childInfo.getDuplicatesUploadId(), "Child must link to parent");
 
     // Verify Azure: child marker exists in checksum directory
     String childKey = checksumPrefix + "children/" + childId;
-    assertTrue(containerClient.getBlobClient(childKey).exists(), "Child marker must exist in Azure");
+    assertTrue(
+        containerClient.getBlobClient(childKey).exists(), "Child marker must exist in Azure");
     log.info("Verified child marker in Azure: {}", childKey);
 
     // 3. Delete Parent (active child remains)
-    MockHttpServletRequest parentDelete =
-        createDeleteRequest("/test-azure/api/upload/" + parentId);
+    MockHttpServletRequest parentDelete = createDeleteRequest("/test-azure/api/upload/" + parentId);
     MockHttpServletResponse parentDeleteResp = new MockHttpServletResponse();
     azureService.process(parentDelete, parentDeleteResp);
     assertEquals(204, parentDeleteResp.getStatus());
 
     // Verify Azure: parent tombstoned, parent marker gone, child marker still present
     String tombstoneKey = checksumPrefix + "parent-deleted";
-    assertTrue(containerClient.getBlobClient(tombstoneKey).exists(), "Tombstone blob must exist in Azure");
-    assertTrue(containerClient.getBlobClient(parentKey).exists(), "Parent blob must be preserved in Azure");
-    assertTrue(containerClient.getBlobClient(childKey).exists(), "Child marker must remain in Azure");
+    assertTrue(
+        containerClient.getBlobClient(tombstoneKey).exists(), "Tombstone blob must exist in Azure");
+    assertTrue(
+        containerClient.getBlobClient(parentKey).exists(),
+        "Parent blob must be preserved in Azure");
+    assertTrue(
+        containerClient.getBlobClient(childKey).exists(), "Child marker must remain in Azure");
     log.info("Verified parent tombstone and child preservation in Azure");
 
     // Verify Child can still read data bytes after parent deletion
     try (InputStream is = azureService.getUploadedBytes(childInfo)) {
       byte[] readBytes = IOUtils.toByteArray(is);
-      assertEquals(new String(payload, StandardCharsets.UTF_8), new String(readBytes, StandardCharsets.UTF_8));
+      assertEquals(
+          new String(payload, StandardCharsets.UTF_8),
+          new String(readBytes, StandardCharsets.UTF_8));
     }
     log.info("Verified child successfully streamed data after parent deletion in Azure");
 
     // 4. Delete Child (last child exiting after parent deletion)
-    MockHttpServletRequest childDelete =
-        createDeleteRequest("/test-azure/api/upload/" + childId);
+    MockHttpServletRequest childDelete = createDeleteRequest("/test-azure/api/upload/" + childId);
     MockHttpServletResponse childDeleteResp = new MockHttpServletResponse();
     azureService.process(childDelete, childDeleteResp);
     assertEquals(204, childDeleteResp.getStatus());
